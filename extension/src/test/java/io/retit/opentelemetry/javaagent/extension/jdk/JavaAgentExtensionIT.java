@@ -26,7 +26,6 @@ import org.slf4j.LoggerFactory;
 import org.testcontainers.containers.GenericContainer;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -55,7 +54,7 @@ abstract class JavaAgentExtensionIT extends ContainerLogMetricAndSpanExtractingT
                 .withEnv("OTEL_METRICS_EXPORTER", "console")
                 .withEnv("OTEL_TRACES_EXPORTER", "console")
                 .withEnv("JAVA_TOOL_OPTIONS", "-javaagent:opentelemetry-javaagent-all.jar -Dotel.javaagent.extensions=io.retit.opentelemetry.javaagent.extension.jar");
-        spanDemands = new HashMap<>();
+        spanDemands.clear();
         metricDemands = new ArrayList<>();
     }
 
