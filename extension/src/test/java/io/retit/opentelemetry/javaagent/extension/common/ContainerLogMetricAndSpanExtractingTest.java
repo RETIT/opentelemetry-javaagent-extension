@@ -8,9 +8,9 @@ import org.slf4j.LoggerFactory;
 import org.testcontainers.containers.GenericContainer;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 
 public abstract class ContainerLogMetricAndSpanExtractingTest {
@@ -24,7 +24,7 @@ public abstract class ContainerLogMetricAndSpanExtractingTest {
     };
     private static final Logger LOGGER = LoggerFactory.getLogger(ContainerLogMetricAndSpanExtractingTest.class);
     protected GenericContainer<?> applicationContainer;
-    protected Map<String, List<SpanDemand>> spanDemands = new HashMap<>();
+    protected final Map<String, List<SpanDemand>> spanDemands = new ConcurrentHashMap<>();
     protected List<MetricDemand> metricDemands = new ArrayList<>();
     protected String CONTAINER_URL = "http://localhost:";
 
@@ -51,14 +51,13 @@ public abstract class ContainerLogMetricAndSpanExtractingTest {
         if (logOutput.contains("io.opentelemetry.exporter.logging.LoggingSpanExporter")) {
             String operationName = extractOperationNameFromLogOutput(logOutput);
             SpanDemand spanDemand = SpanDemand.parseProperties(logOutput);
-            List<SpanDemand> opSpanDemands;
-            if (spanDemands.containsKey(operationName)) {
-                opSpanDemands = spanDemands.get(operationName);
-            } else {
-                opSpanDemands = new ArrayList<>();
-                spanDemands.put(operationName, opSpanDemands);
-            }
-            opSpanDemands.add(spanDemand);
+            // Spans are read on the log stream thread while the test thread may already wait for them. Only fully
+            // populated, immutable lists are published atomically, so a visible key always means its span is ready.
+            spanDemands.merge(operationName, List.of(spanDemand), (existing, added) -> {
+                List<SpanDemand> combined = new ArrayList<>(existing);
+                combined.addAll(added);
+                return List.copyOf(combined);
+            });
         }
     }
 
