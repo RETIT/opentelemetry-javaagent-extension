@@ -8,9 +8,9 @@ import org.slf4j.LoggerFactory;
 import org.testcontainers.containers.GenericContainer;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 
 public abstract class ContainerLogMetricAndSpanExtractingTest {
@@ -24,7 +24,7 @@ public abstract class ContainerLogMetricAndSpanExtractingTest {
     };
     private static final Logger LOGGER = LoggerFactory.getLogger(ContainerLogMetricAndSpanExtractingTest.class);
     protected GenericContainer<?> applicationContainer;
-    protected Map<String, List<SpanDemand>> spanDemands = new HashMap<>();
+    protected Map<String, List<SpanDemand>> spanDemands = new ConcurrentHashMap<>();
     protected List<MetricDemand> metricDemands = new ArrayList<>();
     protected String CONTAINER_URL = "http://localhost:";
 

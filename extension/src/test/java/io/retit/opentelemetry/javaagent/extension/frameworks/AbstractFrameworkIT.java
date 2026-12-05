@@ -5,6 +5,8 @@ import io.retit.opentelemetry.javaagent.extension.common.ContainerLogMetricAndSp
 import org.junit.jupiter.api.Assertions;
 import org.testcontainers.containers.GenericContainer;
 
+import java.time.Duration;
+
 public class AbstractFrameworkIT extends ContainerLogMetricAndSpanExtractingTest {
 
     private static final String CONTEXT_ROOT = "/test-rest-endpoint";
@@ -43,8 +45,9 @@ public class AbstractFrameworkIT extends ContainerLogMetricAndSpanExtractingTest
                 .withEnv("IO_RETIT_EMISSIONS_CLOUD_PROVIDER_INSTANCE_TYPE", "a1.medium")
                 .withEnv("IO_RETIT_EMISSIONS_CLOUD_PROVIDER", "AWS")
                 // Quarkus' own OpenTelemetry extension is active – no Java-agent required.
-                .withEnv("QUARKUS_OTEL_ENABLED", "true")
-                .withEnv("QUARKUS_OTEL_SIMPLE", "true");
+                // Note: quarkus.otel.simple is a build-time property since Quarkus 4 and is therefore
+                // set in the application.properties of the example instead of here.
+                .withEnv("QUARKUS_OTEL_ENABLED", "true");
 
         executeContainer(portToExpose);
     }
@@ -91,17 +94,32 @@ public class AbstractFrameworkIT extends ContainerLogMetricAndSpanExtractingTest
 
     protected void testCallEachEndpointAndAsserSpansAndMetrics() {
         callAllEndpoints();
+        // The span of the last request may be logged shortly after its response was sent. Stopping the container
+        // right away would also stop the log stream before the span has been read, so wait for it first.
+        waitForTestRestEndpointSpans(3, Duration.ofSeconds(10));
         applicationContainer.stop();
         super.waitUntilContainerIsStopped();
-        int testRestEndpointCount = 0;
         for (String spanName : spanDemands.keySet()) {
             System.out.println(spanName);
-            if (spanName.contains(CONTEXT_ROOT)) {
-                testRestEndpointCount++;
+        }
+        Assertions.assertEquals(3, countTestRestEndpointSpans());
+        assertFullSpanDataContent(CONTEXT_ROOT);
+    }
+
+    private long countTestRestEndpointSpans() {
+        return spanDemands.keySet().stream().filter(spanName -> spanName.contains(CONTEXT_ROOT)).count();
+    }
+
+    private void waitForTestRestEndpointSpans(final int expectedCount, final Duration timeout) {
+        final long deadline = System.nanoTime() + timeout.toNanos();
+        while (countTestRestEndpointSpans() < expectedCount && System.nanoTime() < deadline) {
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
             }
         }
-        Assertions.assertEquals(3, testRestEndpointCount);
-        assertFullSpanDataContent(CONTEXT_ROOT);
     }
 
     protected void callAllEndpoints() {
